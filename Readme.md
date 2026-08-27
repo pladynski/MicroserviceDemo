@@ -13,6 +13,27 @@ This repo is used for my 66 blog post series "Microservices - From Zero to Hero"
 
 For more details, see the corresponding blog posts.
 
+## Graftcode (Order → Customer)
+
+Same two-process topology as the original RabbitMQ demo. Customer data lives only
+in the Customer process; Order calls it over Graftcode WebSocket instead of
+subscribing to `CustomerQueue`.
+
+- **customer** — own process (`gg` on `ws://127.0.0.1:19080/ws`).
+  `CustomerFacade` wraps the original EF `CustomerContext` / `CustomerRepository`
+  (seeded Wolfgang Ofner / Darth Vader / Son Goku).
+- **order** — second process. `CustomerClient` / `CustomerFullNameUpdateReceiver`
+  call that remote node (`CustomerGraft:Host`). No in-memory customer store and
+  no stub fallbacks in the Order process.
+
+```bash
+# .NET 8 SDK (projects still target net6.0; override TFM for local gg host)
+dotnet publish CustomerApi/CustomerApi.Service/CustomerApi.Service.csproj -c Release -o /tmp/customer-graft /p:DefaultTargetFramework=net8.0
+./scripts/start-graft-customer.sh
+./scripts/smoke-graft-min.sh
+```
+
+
 ## Getting Started with Microservices
 
 The following posts explain the theory behind microservices and how to set up your first two .NET 6 (originally .NET Core 3.1) microservices. Both microservices use the mediator pattern and communicate via RabbitMQ.

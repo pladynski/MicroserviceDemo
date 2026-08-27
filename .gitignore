@@ -337,3 +337,6 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
+# Graftcode local runtime / assistant rules (do not commit binaries)
+.graftcode/
+.cursor/
