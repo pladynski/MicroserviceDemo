@@ -1,0 +1,9 @@
+{
+  "name": "RabbitmqPlugin",
+  "host": "localhost",
+  "port": 5672,
+  "queue": "CustomerQueue",
+  "user": "guest",
+  "password": "guest",
+  "vhost": "/"
+}

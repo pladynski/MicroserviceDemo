@@ -221,6 +221,24 @@ Using Azure Active Directory authentication allows users to authenticate their a
 
 - [Use AAD Authentication for Applications running in AKS to access Azure SQL Databases](/aad-authentication-for-applications-running-in-aks-to-access-azure-sql-databases)
 
+## Graftcode version (same RabbitMQ, same queue)
+
+This fork keeps RabbitMQ and `CustomerQueue`. The only change is how the customer update gets onto the queue and off it: CustomerApi calls a [Graftcode](https://graftcode.com) graft of OrderApi, and Graftcode's official RabbitMQ plugin carries that call over the same broker and queue. Graftcode is free to use without an account. Only the Enterprise edition is paid.
+
+- `OrderApi/OrderApi/Messaging/CustomerEvents.cs` is the method exposed by Graftcode Gateway (`gg`). OrderApi runs inside `gg --runApp` (`OrderApi/OrderApi/run-graft-server.sh`), so it is still one ASP.NET app with the same API and SQL Server database. `gg`'s RabbitMQ plugin consumes `CustomerQueue` (`graft-plugin.json`) and calls `CustomerFullNameUpdateReceiver.HandleMessage` for each message, as the old `EventingBasicConsumer` did.
+- `CustomerUpdateSender` calls `CustomerEvents.CustomerFullNameUpdated` from the `graft.nuget.orderapi_fq09s0` package instead of `BasicPublish`. The call is not awaited, so the customer update request still does not wait on OrderApi. If OrderApi is down, the call waits in `CustomerQueue` and is handled when it comes back.
+- CustomerApi targets .NET 8 now (`CustomerApi/common.props`, Dockerfiles), because the generated graft packages target `net8.0`.
+
+Run it locally (RabbitMQ, SQL Server with `CustomerDb`/`OrderDb`, `gg` from [graftcode-gateway releases](https://github.com/grft-dev/graftcode-gateway/releases), `libRabbitmqPlugin.so` from [graftcode-extensions releases](https://github.com/grft-dev/graftcode-extensions/releases)):
+
+1. Copy `libRabbitmqPlugin.so` into `OrderApi/OrderApi` and next to the CustomerApi binaries (or point `LD_LIBRARY_PATH` at it).
+2. `RabbitMq__Enabled=true ConnectionStrings__OrderDatabase=... OrderApi/OrderApi/run-graft-server.sh`. `gg` prints the `dotnet add package` command with the grft.dev feed URL; `CustomerApi/CustomerApi/nuget.config` clears package sources, so add that feed there locally to restore `graft.nuget.orderapi_fq09s0`.
+3. Start CustomerApi with `BaseServiceSettings__UserabbitMq=true` and update a customer (`PUT /v1/Customer`). The new name shows up in OrderApi's orders.
+
+Notes: one `gg` consumes one queue with prefetch 1; the plugin is request/reply, so CustomerApi also gets a reply queue (`amq.gen-…`); a message that is not a Graftcode call is acked and dropped by `gg`. `run-graft-server.sh` builds with `-r linux-x64` and sets `DOTNET_ROLL_FORWARD=LatestMajor` to work around two `gg` 1.5.1 issues (the platform stub of Microsoft.Data.SqlClient and no .NET 6 hosting). Stop `gg` with SIGKILL: with `--runApp`, SIGTERM stops the app but `gg` keeps consuming. The Docker and Azure Service Bus paths were not changed or tested.
+
+Diff against upstream: code 3 files +36/−19, all files 11 files +93/−25.
+
 ## All Posts in Chronological Order
 
 The following list consists of all blog posts in chronological order:

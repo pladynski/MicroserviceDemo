@@ -14,6 +14,7 @@ namespace OrderApi.Messaging.Receive.Receiver.v1
 {
     public class CustomerFullNameUpdateReceiver : BackgroundService
     {
+        public static CustomerFullNameUpdateReceiver Current { get; private set; }
         private IModel _channel;
         private IConnection _connection;
         private readonly ICustomerNameUpdateService _customerNameUpdateService;
@@ -51,27 +52,13 @@ namespace OrderApi.Messaging.Receive.Receiver.v1
         {
             stoppingToken.ThrowIfCancellationRequested();
 
-            var consumer = new EventingBasicConsumer(_channel);
-            consumer.Received += (ch, ea) =>
-            {
-                var content = Encoding.UTF8.GetString(ea.Body.ToArray());
-                var updateCustomerFullNameModel = JsonConvert.DeserializeObject<UpdateCustomerFullNameModel>(content);
-
-                HandleMessage(updateCustomerFullNameModel);
-
-                _channel.BasicAck(ea.DeliveryTag, false);
-            };
-            consumer.Shutdown += OnConsumerShutdown;
-            consumer.Registered += OnConsumerRegistered;
-            consumer.Unregistered += OnConsumerUnregistered;
-            consumer.ConsumerCancelled += OnConsumerCancelled;
-
-            _channel.BasicConsume(_queueName, false, consumer);
+            // Graftcode: gg's RabbitMQ plugin consumes the queue and calls CustomerEvents.CustomerFullNameUpdated
+            Current = this;
 
             return Task.CompletedTask;
         }
 
-        private void HandleMessage(UpdateCustomerFullNameModel updateCustomerFullNameModel)
+        public void HandleMessage(UpdateCustomerFullNameModel updateCustomerFullNameModel)
         {
             _customerNameUpdateService.UpdateCustomerNameInOrders(updateCustomerFullNameModel);
         }
