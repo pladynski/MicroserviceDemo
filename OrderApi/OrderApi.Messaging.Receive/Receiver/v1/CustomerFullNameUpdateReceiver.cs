@@ -1,38 +1,93 @@
-using OrderApi.Messaging.Receive.Clients;
+﻿using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Newtonsoft.Json;
+using OrderApi.Messaging.Receive.Options.v1;
 using OrderApi.Service.v1.Models;
 using OrderApi.Service.v1.Services;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
 
 namespace OrderApi.Messaging.Receive.Receiver.v1
 {
-    /// <summary>
-    /// Original RabbitMQ consumer class name kept. Internals now call the
-    /// remote Customer Graftcode facade via <see cref="CustomerClient"/>
-    /// (ws://127.0.0.1:19080/ws by default) instead of RabbitMQ.
-    /// </summary>
-    public class CustomerFullNameUpdateReceiver
+    public class CustomerFullNameUpdateReceiver : BackgroundService
     {
+        public static CustomerFullNameUpdateReceiver Current { get; private set; }
+        private IModel _channel;
+        private IConnection _connection;
         private readonly ICustomerNameUpdateService _customerNameUpdateService;
-        private readonly CustomerClient _customerClient;
+        private readonly string _hostname;
+        private readonly string _queueName;
+        private readonly string _username;
+        private readonly string _password;
 
-        public CustomerFullNameUpdateReceiver(ICustomerNameUpdateService customerNameUpdateService, CustomerClient customerClient)
+        public CustomerFullNameUpdateReceiver(ICustomerNameUpdateService customerNameUpdateService, IOptions<RabbitMqConfiguration> rabbitMqOptions)
         {
+            _hostname = rabbitMqOptions.Value.Hostname;
+            _queueName = rabbitMqOptions.Value.QueueName;
+            _username = rabbitMqOptions.Value.UserName;
+            _password = rabbitMqOptions.Value.Password;
             _customerNameUpdateService = customerNameUpdateService;
-            _customerClient = customerClient;
+            InitializeRabbitMqListener();
         }
 
-        /// <summary>
-        /// Fetch the customer from the remote Customer process and update
-        /// denormalized names on orders. Replaces the RabbitMQ message handler.
-        /// </summary>
-        public void RefreshFromRemote(string customerId)
+        private void InitializeRabbitMqListener()
         {
-            var update = _customerClient.GetCustomerById(customerId);
-            HandleMessage(update);
+            var factory = new ConnectionFactory
+            {
+                HostName = _hostname,
+                UserName = _username,
+                Password = _password
+            };
+
+            _connection = factory.CreateConnection();
+            _connection.ConnectionShutdown += RabbitMQ_ConnectionShutdown;
+            _channel = _connection.CreateModel();
+            _channel.QueueDeclare(queue: _queueName, durable: false, exclusive: false, autoDelete: false, arguments: null);
+        }
+
+        protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            stoppingToken.ThrowIfCancellationRequested();
+
+            // Graftcode: gg's RabbitMQ plugin consumes the queue and calls CustomerEvents.CustomerFullNameUpdated
+            Current = this;
+
+            return Task.CompletedTask;
         }
 
         public void HandleMessage(UpdateCustomerFullNameModel updateCustomerFullNameModel)
         {
             _customerNameUpdateService.UpdateCustomerNameInOrders(updateCustomerFullNameModel);
+        }
+
+        private void OnConsumerCancelled(object sender, ConsumerEventArgs e)
+        {
+        }
+
+        private void OnConsumerUnregistered(object sender, ConsumerEventArgs e)
+        {
+        }
+
+        private void OnConsumerRegistered(object sender, ConsumerEventArgs e)
+        {
+        }
+
+        private void OnConsumerShutdown(object sender, ShutdownEventArgs e)
+        {
+        }
+
+        private void RabbitMQ_ConnectionShutdown(object sender, ShutdownEventArgs e)
+        {
+        }
+
+        public override void Dispose()
+        {
+            _channel.Close();
+            _connection.Close();
+            base.Dispose();
         }
     }
 }

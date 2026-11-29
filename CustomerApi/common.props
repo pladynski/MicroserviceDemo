@@ -2,7 +2,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
   <PropertyGroup>
-    <DefaultTargetFramework>net6.0</DefaultTargetFramework>
+    <DefaultTargetFramework>net8.0</DefaultTargetFramework>
   </PropertyGroup>
 
   <PropertyGroup Label="C#">

@@ -337,6 +337,9 @@ ASALocalRun/
 
 # BeatPulse healthcheck temp database
 healthchecksdb
-# Graftcode local runtime / assistant rules (do not commit binaries)
+
+# Graftcode runtime files and the RabbitMQ plugin binary
 .graftcode/
-.cursor/
+Binaries/
+_HypertubeNativeErrorLogger_*.txt
+libRabbitmqPlugin.so

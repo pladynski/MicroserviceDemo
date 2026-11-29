@@ -1,7 +1,10 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using CustomerApi.Domain.Entities;
 using CustomerApi.Messaging.Send.Options.v1;
+using graft.nuget.OrderApi.Messaging;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using RabbitMQ.Client;
@@ -23,6 +26,13 @@ namespace CustomerApi.Messaging.Send.Sender.v1
             _username = rabbitMqOptions.Value.UserName;
             _password = rabbitMqOptions.Value.Password;
 
+            // Graftcode: OrderApi graft calls travel over the same broker and queue (RabbitMQ plugin, request/reply)
+            graft.nuget.OrderApi.GraftConfig.SetConfig(JsonConvert.SerializeObject(new { configurations = new Dictionary<string, object>
+            {
+                ["graft.nuget.OrderApi"] = new { plugin = new { name = "RabbitmqPlugin", host = _hostname, port = 5672,
+                    queue = _queueName, user = _username, password = _password, vhost = "/" } },
+            } }));
+
             CreateConnection();
         }
 
@@ -35,9 +45,11 @@ namespace CustomerApi.Messaging.Send.Sender.v1
                     channel.QueueDeclare(queue: _queueName, durable: false, exclusive: false, autoDelete: false, arguments: null);
 
                     var json = JsonConvert.SerializeObject(customer);
-                    var body = Encoding.UTF8.GetBytes(json);
 
-                    channel.BasicPublish(exchange: "", routingKey: _queueName, basicProperties: null, body: body);
+                    // Graftcode: not awaited, so the update request still does not wait on OrderApi
+                    Task.Run(() => CustomerEvents.CustomerFullNameUpdated(json)).ContinueWith(call =>
+                        Console.WriteLine($"Could not update the customer name in OrderApi: {call.Exception?.GetBaseException().Message}"),
+                        TaskContinuationOptions.OnlyOnFaulted);
                 }
             }
         }

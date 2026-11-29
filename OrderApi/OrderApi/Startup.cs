@@ -20,7 +20,6 @@ using OrderApi.Data.Database;
 using OrderApi.Data.Repository.v1;
 using OrderApi.Domain.Entities;
 using OrderApi.Infrastructure.Prometheus;
-using OrderApi.Messaging.Receive.Clients;
 using OrderApi.Messaging.Receive.Options.v1;
 using OrderApi.Messaging.Receive.Receiver.v1;
 using OrderApi.Models.v1;
@@ -47,11 +46,8 @@ namespace OrderApi
             services.AddOptions();
 
             var serviceClientSettingsConfig = Configuration.GetSection("RabbitMq");
+            var serviceClientSettings = serviceClientSettingsConfig.Get<RabbitMqConfiguration>();
             services.Configure<RabbitMqConfiguration>(serviceClientSettingsConfig);
-
-            services.Configure<CustomerGraftConfiguration>(Configuration.GetSection("CustomerGraft"));
-            services.AddSingleton<CustomerClient>();
-            services.AddSingleton<CustomerFullNameUpdateReceiver>();
 
             bool.TryParse(Configuration["BaseServiceSettings:UseInMemoryDatabase"], out var useInMemory);
             bool.TryParse(Configuration["UseAadAuthentication"], out var useAadAuthentication);
@@ -137,7 +133,10 @@ namespace OrderApi
 
             services.AddSingleton<MetricCollector>();
 
-            // RabbitMQ receiver replaced by CustomerClient / CustomerFullNameUpdateReceiver over Graftcode WS.
+            if (serviceClientSettings.Enabled)
+            {
+                services.AddHostedService<CustomerFullNameUpdateReceiver>();
+            }
         }
 
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
